@@ -1,0 +1,6 @@
+fastapi
+uvicorn
+pytest
+python-multipart
+pydantic-settings
+httpx
