@@ -1,7 +1,7 @@
 
 import pytest
 from app import main
-
+from app.audit_logger import AuditLogger
 
 class FakeVectorStore:
     def __init__(self):
@@ -44,8 +44,16 @@ class FakeVectorStore:
 
 
 @pytest.fixture(autouse=True)
-def isolate_vector_store(monkeypatch):
+def isolate_vector_store(monkeypatch, tmp_path):
     fake_store = FakeVectorStore()
+
+    audit_log_file = tmp_path / "test_audit.jsonl"
+
+    fake_audit_logger = AuditLogger(
+        log_file=str(audit_log_file)
+    )
+
+    fake_store.audit_log_file = audit_log_file
 
     monkeypatch.setattr(
         main,
@@ -53,5 +61,10 @@ def isolate_vector_store(monkeypatch):
         fake_store
     )
 
-    return fake_store
+    monkeypatch.setattr(
+        main,
+        "audit_logger",
+        fake_audit_logger
+    )
 
+    return fake_store

@@ -171,6 +171,45 @@ def test_normal_txt_upload():
         }
     )
 
+def test_upload_creates_audit_events(isolate_vector_store):
+    response = client.post(
+        "/documents/upload",
+        files={
+            "file": (
+                "audit_test.txt",
+                b"Cybersecurity protects computer systems.",
+                "text/plain"
+            )
+        }
+    )
+
+    assert response.status_code == 200
+
+    audit_log_file = isolate_vector_store.audit_log_file
+
+    assert audit_log_file.exists()
+
+    import json
+
+    with audit_log_file.open(encoding="utf-8") as file:
+        events = [
+            json.loads(line)
+            for line in file
+        ]
+
+    assert len(events) == 2
+
+    event_names = [
+        event["event"]
+        for event in events
+    ]
+
+    assert "document_inspected" in event_names
+    assert "document_stored" in event_names
+
+    for event in events:
+        assert event["document_id"] == response.json()["document_id"]
+        assert event["filename"] == "audit_test.txt"
     assert response.status_code == 200
     assert response.json()["file_type"] == "txt"
     assert response.json()["chunks_count"] == 1

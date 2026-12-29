@@ -7,3 +7,5 @@ chroma_db/
 # ChromaDB persistent vector storage
 data/chroma/
 data/chroma_test/
+# Security audit logs
+data/audit/

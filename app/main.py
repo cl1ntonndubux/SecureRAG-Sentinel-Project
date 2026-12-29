@@ -2,6 +2,7 @@
 import os
 import logging
 
+from app.audit_logger import AuditLogger
 from app.vector_store import VectorStore
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, UploadFile, File
@@ -31,6 +32,8 @@ client = genai.Client(api_key=api_key) if api_key else None
 vector_store = VectorStore(
     persist_directory="data/chroma"
 )
+
+audit_logger = AuditLogger()
 
 PRIMARY_MODEL = "gemini-3.8-flash"
 FALLBACK_MODEL = "gemini-3.5-flash-lite"
@@ -326,13 +329,13 @@ async def upload_document(file: UploadFile = File(...)):
 
     security_report = inspect_text(extracted_text)
 
-    # Store document chunks in ChromaDB
+         # Store document chunks in ChromaDB
     try:
         document_id = vector_store.add_chunks(
-    chunks,
-    filename=filename,
-    security_report=security_report
-)
+            chunks,
+            filename=filename,
+            security_report=security_report
+        )
 
     except Exception:
         logger.exception("Failed to store document in ChromaDB")
@@ -342,6 +345,31 @@ async def upload_document(file: UploadFile = File(...)):
             detail="Document was processed but vector storage failed."
         )
 
+    # Record the security inspection result.
+    audit_logger.log_event(
+        event="document_inspected",
+        document_id=document_id,
+        filename=filename,
+        severity=security_report["severity"],
+        details={
+            "suspicious": security_report["suspicious"],
+            "findings": [
+                finding["rule"]
+                for finding in security_report["findings"]
+            ]
+        }
+    )
+
+    # Record successful document storage.
+    audit_logger.log_event(
+        event="document_stored",
+        document_id=document_id,
+        filename=filename,
+        severity=security_report["severity"],
+        details={
+            "chunks_count": len(chunks)
+        }
+    )
     return {
         "message": "Document processed successfully.",
         "document_id": document_id,
