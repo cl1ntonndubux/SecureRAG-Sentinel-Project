@@ -220,60 +220,6 @@ Provide a clear and accurate answer.
         detail="No available Gemini model could process the request."
     )
 
-    for model in [PRIMARY_MODEL, FALLBACK_MODEL]:
-
-        try:
-            logger.info("Attempting Gemini model: %s", model)
-
-            response = client.models.generate_content(
-                model=model,
-                contents=request.question
-            )
-
-            if not response.text:
-                raise HTTPException(
-                    status_code=502,
-                    detail="The AI service returned an empty response."
-                )
-
-            return {
-                "message": "AI response generated successfully.",
-                "model": model,
-                "question": request.question,
-                "answer": response.text
-            }
-
-        except HTTPException:
-            raise
-
-        except errors.ServerError as exc:
-            logger.exception("Gemini server error with %s", model)
-
-            if model == PRIMARY_MODEL:
-                logger.warning("Trying fallback model.")
-                continue
-
-            raise HTTPException(
-                status_code=503,
-                detail="Gemini models are temporarily unavailable."
-            )
-
-        except errors.ClientError as exc:
-            logger.exception("Gemini client error with %s", model)
-
-            raise HTTPException(
-                status_code=502,
-                detail="Gemini rejected the request. Check server logs."
-            )
-
-        except Exception:
-            logger.exception("Unexpected AI service error")
-
-            raise HTTPException(
-                status_code=502,
-                detail="Unexpected AI service failure."
-            )
-
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10 MB
 
 
