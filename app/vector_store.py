@@ -7,21 +7,23 @@ import chromadb
 class VectorStore:
     """Persistent vector storage for SecureRAG Sentinel."""
 
-    def __init__(self, persist_directory="data/chroma"):
+    def __init__(self, persist_directory="data/chroma", embedding_function=None):
         self.client = chromadb.PersistentClient(
             path=persist_directory
         )
 
         self.collection = self.client.get_or_create_collection(
             name="secure_documents",
-            metadata={"hnsw:space": "cosine"}
+            metadata={"hnsw:space": "cosine"},
+            **({"embedding_function": embedding_function} if embedding_function else {})
         )
 
     def add_chunks(
         self,
         chunks: list[str],
         filename: str,
-        security_report: dict | None = None
+        security_report: dict | None = None,
+        owner: str = ""
     ) -> str:
         """Store document chunks with their security classification."""
 
@@ -46,6 +48,7 @@ class VectorStore:
         metadatas = [
             {
                 "document_id": document_id,
+                "owner": owner,
                 "filename": filename,
                 "chunk_index": index,
                 "security_severity": severity,
@@ -62,8 +65,8 @@ class VectorStore:
 
         return document_id
 
-    def search(self, query: str, n_results: int = 3) -> list[dict]:
-        """Retrieve relevant chunks while excluding high-risk documents."""
+    def search(self, query: str, n_results: int = 3, owner: str = "") -> list[dict]:
+        """Retrieve this owner's chunks, excluding high-risk documents."""
 
         if not query.strip():
             raise ValueError("Search query cannot be empty.")
@@ -71,37 +74,26 @@ class VectorStore:
         if n_results < 1:
             raise ValueError("n_results must be at least 1.")
 
-        total_documents = self.collection.count()
-
-        if total_documents == 0:
+        if self.collection.count() == 0:
             return []
 
         results = self.collection.query(
             query_texts=[query],
-            n_results=total_documents
+            n_results=n_results,
+            where={"$and": [
+                {"owner": owner},
+                {"security_severity": {"$ne": "high"}}
+            ]}
         )
 
-        matches = []
-
-        for index, document in enumerate(results["documents"][0]):
-            metadata = results["metadatas"][0][index]
-
-            # Exclude high-severity documents entirely.
-            severity = metadata.get("security_severity", "low")
-
-            if severity == "high":
-                continue
-
-            matches.append({
-                "text": document,
-                "metadata": metadata,
-                "distance": results["distances"][0][index]
-            })
-
-            if len(matches) >= n_results:
-                break
-
-        return matches
+        return [
+            {"text": text, "metadata": metadata, "distance": distance}
+            for text, metadata, distance in zip(
+                results["documents"][0],
+                results["metadatas"][0],
+                results["distances"][0]
+            )
+        ]
 
     def count(self) -> int:
         """Return the number of stored chunks."""

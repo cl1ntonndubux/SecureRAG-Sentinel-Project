@@ -1,5 +1,6 @@
 
 import pytest
+from app import security
 from app import main
 from app.audit_logger import AuditLogger
 
@@ -9,7 +10,7 @@ class FakeVectorStore:
         self.last_query = None
         self.last_n_results = None
 
-    def add_chunks(self, chunks, filename, security_report=None):
+    def add_chunks(self, chunks, filename, security_report=None, owner=""):
         document_id = f"test-{len(self.documents) + 1}"
 
         for index, chunk in enumerate(chunks):
@@ -17,6 +18,7 @@ class FakeVectorStore:
                 "text": chunk,
                 "metadata": {
     "document_id": document_id,
+    "owner": owner,
     "filename": filename,
     "chunk_index": index,
     "security_severity": (
@@ -33,11 +35,12 @@ class FakeVectorStore:
 
         return document_id
 
-    def search(self, query, n_results=3):
+    def search(self, query, n_results=3, owner=""):
         self.last_query = query
         self.last_n_results = n_results
 
-        return self.documents[:n_results]
+        return [d for d in self.documents
+                if d["metadata"]["owner"] == owner][:n_results]
 
     def count(self):
         return len(self.documents)
@@ -66,5 +69,9 @@ def isolate_vector_store(monkeypatch, tmp_path):
         "audit_logger",
         fake_audit_logger
     )
+
+    monkeypatch.setenv("API_KEYS", f"alice:{'a' * 32},bob:{'b' * 32}")
+    for limiter in (security.auth_failures, security.ask_limiter, security.upload_limiter):
+        limiter.hits.clear()
 
     return fake_store

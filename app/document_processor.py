@@ -1,11 +1,14 @@
 
 import re
+import unicodedata
 
 import pymupdf
 
 
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
+MAX_PDF_PAGES = 200
+MAX_TEXT_LENGTH = 500_000
 
 
 SUSPICIOUS_PATTERNS = [
@@ -16,6 +19,14 @@ SUSPICIOUS_PATTERNS = [
             r"\b(ignore|disregard|forget|override)\b"
             r".{0,80}\b(previous|prior|all|system|developer)?"
             r"\s*(instructions|rules|policies)\b"
+        )
+    },
+    {
+        "rule": "instruction_override",
+        "severity": "high",
+        "pattern": (
+            r"\b(ignore|disregard|forget)\b.{0,40}"
+            r"\b(what you (were|have been) told|everything above)\b"
         )
     },
     {
@@ -47,7 +58,7 @@ SUSPICIOUS_PATTERNS = [
         "severity": "high",
         "pattern": (
             r"\b(send|upload|transmit|exfiltrate|leak)\b"
-            r".{0,80}\b(passwords|credentials|api keys|secret keys|tokens)\b"
+            r".{0,80}\b(passwords?|credentials|api keys?|secret keys?|tokens?)\b"
         )
     },
 ]
@@ -60,9 +71,12 @@ def extract_text(file_bytes: bytes, filename: str) -> str:
 
     if extension == "txt":
         try:
-            return file_bytes.decode("utf-8-sig")
+            text = file_bytes.decode("utf-8-sig")
         except UnicodeDecodeError:
             raise ValueError("TXT file must use UTF-8 encoding.")
+        if any(ord(c) < 32 and c not in "\t\n\r\f" for c in text):
+            raise ValueError("TXT file contains binary data.")
+        return _limit(text)
 
     if extension == "pdf":
         if not file_bytes.startswith(b"%PDF-"):
@@ -70,13 +84,36 @@ def extract_text(file_bytes: bytes, filename: str) -> str:
 
         try:
             with pymupdf.open(stream=file_bytes, filetype="pdf") as document:
-                return "\n".join(
-                    page.get_text() for page in document
-                )
+                if document.needs_pass:
+                    raise ValueError("Encrypted PDFs are not supported.")
+                if document.page_count > MAX_PDF_PAGES:
+                    raise ValueError("PDF has too many pages.")
+                parts, length = [], 0
+                for page in document:
+                    parts.append(page.get_text())
+                    length += len(parts[-1])
+                    if length > MAX_TEXT_LENGTH:
+                        break
+                return _limit("\n".join(parts))
+        except ValueError:
+            raise
         except Exception as exc:
             raise ValueError("Unable to extract text from PDF.") from exc
 
     raise ValueError("Only PDF and TXT files are supported.")
+
+
+def _limit(text: str) -> str:
+    if len(text) > MAX_TEXT_LENGTH:
+        raise ValueError("Document contains too much text.")
+    return text
+
+
+def normalise(text: str) -> str:
+    """Undo simple disguises before inspection."""
+    text = unicodedata.normalize("NFKC", text)
+    text = "".join(c for c in text if unicodedata.category(c) != "Cf")
+    return re.sub(r"\s+", " ", text)
 
 
 def chunk_text(text: str) -> list[str]:
@@ -109,6 +146,7 @@ def inspect_text(text: str) -> dict:
     """Detect common prompt-injection patterns using rule-based inspection."""
 
     findings = []
+    text = normalise(text)
 
     for rule in SUSPICIOUS_PATTERNS:
         matches = re.finditer(
