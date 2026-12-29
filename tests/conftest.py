@@ -9,17 +9,25 @@ class FakeVectorStore:
         self.last_query = None
         self.last_n_results = None
 
-    def add_chunks(self, chunks, filename):
+    def add_chunks(self, chunks, filename, security_report=None):
         document_id = f"test-{len(self.documents) + 1}"
 
         for index, chunk in enumerate(chunks):
             self.documents.append({
                 "text": chunk,
                 "metadata": {
-                    "document_id": document_id,
-                    "filename": filename,
-                    "chunk_index": index
-                },
+    "document_id": document_id,
+    "filename": filename,
+    "chunk_index": index,
+    "security_severity": (
+        security_report.get("severity", "low")
+        if security_report else "low"
+    ),
+    "security_suspicious": (
+        security_report.get("suspicious", False)
+        if security_report else False
+    )
+},
                 "distance": 0.1
             })
 

@@ -17,11 +17,24 @@ class VectorStore:
             metadata={"hnsw:space": "cosine"}
         )
 
-    def add_chunks(self, chunks: list[str], filename: str) -> str:
-        """Generate embeddings and store document chunks."""
+    def add_chunks(
+        self,
+        chunks: list[str],
+        filename: str,
+        security_report: dict | None = None
+    ) -> str:
+        """Store document chunks with their security classification."""
 
         if not chunks:
             raise ValueError("Cannot store an empty document.")
+
+        security_report = security_report or {}
+
+        severity = security_report.get("severity", "low")
+        suspicious = security_report.get("suspicious", False)
+
+        if severity not in ["low", "medium", "high"]:
+            raise ValueError("Invalid security severity.")
 
         document_id = str(uuid.uuid4())
 
@@ -34,7 +47,9 @@ class VectorStore:
             {
                 "document_id": document_id,
                 "filename": filename,
-                "chunk_index": index
+                "chunk_index": index,
+                "security_severity": severity,
+                "security_suspicious": suspicious
             }
             for index in range(len(chunks))
         ]
@@ -48,10 +63,13 @@ class VectorStore:
         return document_id
 
     def search(self, query: str, n_results: int = 3) -> list[dict]:
-        """Retrieve the most relevant document chunks."""
+        """Retrieve relevant chunks while excluding high-risk documents."""
 
         if not query.strip():
             raise ValueError("Search query cannot be empty.")
+
+        if n_results < 1:
+            raise ValueError("n_results must be at least 1.")
 
         total_documents = self.collection.count()
 
@@ -60,17 +78,28 @@ class VectorStore:
 
         results = self.collection.query(
             query_texts=[query],
-            n_results=min(n_results, total_documents)
+            n_results=total_documents
         )
 
         matches = []
 
         for index, document in enumerate(results["documents"][0]):
+            metadata = results["metadatas"][0][index]
+
+            # Exclude high-severity documents entirely.
+            severity = metadata.get("security_severity", "low")
+
+            if severity == "high":
+                continue
+
             matches.append({
                 "text": document,
-                "metadata": results["metadatas"][0][index],
+                "metadata": metadata,
                 "distance": results["distances"][0][index]
             })
+
+            if len(matches) >= n_results:
+                break
 
         return matches
 
