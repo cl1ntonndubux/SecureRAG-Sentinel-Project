@@ -4,3 +4,8 @@ pytest
 python-multipart
 pydantic-settings
 httpx
+google-genai
+python-dotenv
+pymupdf
+chromadb==1.5.9
+tokenizers==0.23.3
