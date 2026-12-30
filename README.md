@@ -60,8 +60,8 @@ SecureRAG-Sentinel/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Cl1ntonndubux/SecureRAG-Sentinel.git
-cd SecureRAG-Sentinel
+git clone https://github.com/cl1ntonndubux/SecureRAG-Sentinel-Project.git
+cd SecureRAG-Sentinel-Project
 ```
 
 ### 2. Create a virtual environment
@@ -90,6 +90,7 @@ Create a `.env` file in the project root:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
+API_KEYS=yourname:paste_a_random_key_here
 ```
 
 Replace the placeholder with your own Gemini API key.
@@ -107,6 +108,16 @@ The API will be available at:
 ```text
 http://127.0.0.1:8000
 ```
+
+## Authentication and Limits
+
+`/ask` and `/documents/upload` require an `X-API-Key` header. Generate a key (at least 24 characters) with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Each user can retrieve only their own documents. Limits per minute: 10 questions and 5 uploads per user, and 10 failed logins per IP. The limits are held in memory, so they reset on restart and are not shared between workers. The body size check relies on `Content-Length`; put a reverse proxy limit in front for a public deployment.
 
 ## API Documentation
 
