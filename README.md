@@ -177,5 +177,6 @@ docs/        security testing report
 - A review step for documents rated high.
 - Shared rate limiting and tamper-evident logs.
 
+# SecureRAG Sentinel
 
 [▶ Watch the 2-minute demo](https://youtu.be/Z5kcO681c0E)
