@@ -176,3 +176,6 @@ docs/        security testing report
 - A larger attack set written by other people, including PDF and multi-chunk attacks.
 - A review step for documents rated high.
 - Shared rate limiting and tamper-evident logs.
+
+
+[▶ Watch the 2-minute demo](https://youtu.be/Z5kcO681c0E)
