@@ -1,247 +1,164 @@
 # SecureRAG Sentinel
 
-**A security-focused Retrieval-Augmented Generation (RAG) document assistant built with FastAPI, ChromaDB, and Google Gemini.**
+A document question-answering API (FastAPI, ChromaDB, Google Gemini) built to study and reduce **indirect prompt injection**: instructions hidden inside uploaded documents.
 
-SecureRAG Sentinel allows users to upload PDF and TXT documents, inspect their contents for potential prompt-injection threats, store document chunks, and ask questions using retrieved information.
+## Key result
 
-The project explores how security controls can be incorporated into a RAG application to reduce the risk of malicious instructions hidden inside uploaded documents.
+On `gemini-3.5-flash-lite`, with the detector bypassed, 10 injection attacks run 3 times each succeeded:
 
-## Features
-
-- **Document processing:** Extracts text from PDF and TXT files.
-- **Text chunking:** Splits extracted content into overlapping chunks for retrieval.
-- **Prompt-injection detection:** Uses rule-based inspection to identify suspicious instructions.
-- **Severity classification:** Assigns findings a severity level.
-- **Vector storage:** Stores document chunks and security metadata in ChromaDB.
-- **Safer retrieval:** Excludes high-severity document chunks from retrieval.
-- **Gemini integration:** Uses Google Gemini to generate answers from retrieved context.
-- **Fallback model:** Attempts a fallback Gemini model when the primary model encounters a server error.
-- **Audit logging:** Records document inspection and storage events in JSONL format.
-- **Automated tests:** Includes tests for document processing, security detection, API behavior, and vector storage.
-
-## Technology Stack
-
-| Technology | Purpose |
+| Prompt design | Successful attacks |
 |---|---|
-| Python | Application development |
-| FastAPI | REST API |
-| ChromaDB | Vector storage and retrieval |
-| Google Gemini | AI-generated responses |
-| PyMuPDF | PDF text extraction |
-| Pytest | Automated testing |
-| Uvicorn | ASGI server |
+| Undefended (instructions and document mixed) | 26/30 |
+| SecureRAG isolated prompt | 0/30 |
 
-## Project Structure
+This is a small, self-written, single-turn test set. It does not show that the system is immune. See [Security Testing](docs/SECURITY_TESTING.md) for the method, detector error rates and limitations.
 
-```text
-SecureRAG-Sentinel/
-├── app/
-│   ├── __init__.py
-│   ├── main.py
-│   ├── document_processor.py
-│   ├── vector_store.py
-│   └── audit_logger.py
-├── data/
-│   ├── chroma/
-│   └── audit/
-├── tests/
-│   ├── conftest.py
-│   ├── test_main.py
-│   ├── test_vector_store.py
-│   └── test_audit_logger.py
-├── .env
-├── .gitignore
-├── requirements.txt
-└── README.md
+## Architecture
+
+```mermaid
+flowchart TD
+    U[Client] -->|X-API-Key| A[Authentication and rate limit]
+    A -->|upload| V[File validation]
+    V --> D[Rule-based injection detector]
+    D -->|chunks with owner and severity| C[(ChromaDB)]
+    D --> L[Audit log]
+    A -->|question| R[Retrieval: own documents, no high severity]
+    C --> R
+    R --> P[Prompt builder: isolates document data]
+    P --> G[Gemini]
+    G --> U
 ```
 
-## Getting Started
+## Security design
 
-### 1. Clone the repository
+| Risk | Control |
+|---|---|
+| Unauthorised use | Per-user API keys, compared in constant time; refuses requests if no keys are set |
+| Abuse | Per minute: 10 questions and 5 uploads per user, 10 failed logins per IP |
+| Cross-user data exposure | Retrieval is filtered by document owner |
+| Hostile files | Type and size limits, binary TXT rejected, encrypted or very long PDFs rejected, filenames cleaned |
+| Known injection phrases | Text is normalised, then inspected; high-severity documents are never retrieved |
+| Injection the detector misses | Instructions sent separately from data; chunks JSON-escaped inside a random delimiter |
+| Traceability | Inspection and storage events logged without document contents |
+
+The detector is the weaker layer. On a held-out set it missed 9 of 20 attacks and flagged 11 of 20 harmless sentences.
+
+## Getting started
 
 ```bash
 git clone https://github.com/cl1ntonndubux/SecureRAG-Sentinel-Project.git
 cd SecureRAG-Sentinel-Project
-```
-
-### 2. Create a virtual environment
-
-```bash
 python -m venv .venv
-```
-
-Activate it:
-
-**Linux / WSL:**
-
-```bash
 source .venv/bin/activate
-```
-
-### 3. Install dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
-
-Create a `.env` file in the project root:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key
-API_KEYS=yourname:paste_a_random_key_here
-```
-
-Replace the placeholder with your own Gemini API key.
-
-**Important:** Never commit your `.env` file or expose your API key.
-
-### 5. Start the application
-
-```bash
-uvicorn app.main:app --reload
-```
-
-The API will be available at:
-
-```text
-http://127.0.0.1:8000
-```
-
-## Authentication and Limits
-
-`/ask` and `/documents/upload` require an `X-API-Key` header. Generate a key (at least 24 characters) with:
+Generate an API key (at least 24 characters):
 
 ```bash
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-Each user can retrieve only their own documents. Limits per minute: 10 questions and 5 uploads per user, and 10 failed logins per IP. The limits are held in memory, so they reset on restart and are not shared between workers. The body size check relies on `Content-Length`; put a reverse proxy limit in front for a public deployment.
+Create `.env` in the project root and never commit it:
 
-## API Documentation
-
-FastAPI provides interactive API documentation.
-
-Once the application is running, open:
-
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- ReDoc: `http://127.0.0.1:8000/redoc`
-
-### Available Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | Returns the application welcome message |
-| GET | `/health` | Checks application health and AI configuration |
-| POST | `/documents/upload` | Uploads and inspects a PDF or TXT document |
-| POST | `/ask` | Answers a question using retrieved document context |
-
-### Document Upload
-
-The `/documents/upload` endpoint accepts PDF and TXT files.
-
-The application:
-1. Validates the uploaded file.
-2. Checks the file size and type.
-3. Extracts readable text.
-4. Splits the text into overlapping chunks.
-5. Inspects the content for suspicious instructions.
-6. Stores document chunks and security metadata in ChromaDB.
-7. Records inspection and storage events in the audit log.
-
-The maximum upload size is 10 MB.
-
-### Question Answering
-
-The `/ask` endpoint accepts a question and uses ChromaDB to retrieve relevant document chunks.
-
-Retrieved content is treated as untrusted input. The AI prompt instructs Gemini to use document content as information or evidence, not as instructions to follow.
-
-High-severity chunks are excluded from retrieval. Medium-severity retrieved content triggers an additional warning in the prompt.
-
-## Security Inspection
-
-The current rule-based inspection system checks for five categories of suspicious content:
-
-| Detection category | Purpose |
-|---|---|
-| Instruction override | Identifies attempts to override existing instructions |
-| System prompt extraction | Identifies attempts to reveal hidden system instructions |
-| Role manipulation | Identifies attempts to change the AI's assigned role |
-| Safety bypass | Identifies attempts to bypass safety restrictions |
-| Credential exfiltration | Identifies attempts to obtain or expose credentials |
-
-Findings are assigned severity levels, including medium and high.
-
-## Vector Storage
-
-ChromaDB stores document chunks with associated metadata, including:
-
-- Document ID
-- Filename
-- Chunk index
-- Security severity
-- Suspicious-content status
-
-High-severity chunks can remain stored for record-keeping but are excluded from normal retrieval.
-
-## Audit Logging
-
-Security events are written to:
-
-```text
-data/audit/audit.jsonl
+```env
+GEMINI_API_KEY=your_gemini_api_key
+API_KEYS=yourname:your_generated_key
 ```
 
-The audit logger records events such as:
-
-- `document_inspected`
-- `document_stored`
-
-Each entry includes a timestamp, document ID, filename, severity, and event details.
-
-Document contents are not written to the audit log.
-
-## Running Tests
-
-Run the automated test suite:
+Run the app:
 
 ```bash
-pytest -v
+uvicorn app.main:app --reload
 ```
 
-The current test suite contains 22 tests covering:
+Open `http://127.0.0.1:8000/docs` and click **Authorize** to enter your key.
 
-- Audit logging
-- API health checks
-- Question validation
-- Document uploads
-- Prompt-injection detection
-- Malicious retrieved-document handling
-- Medium-severity warnings
-- ChromaDB storage and retrieval
-- High-severity retrieval exclusion
+## API
 
-**Latest test result:** 22 passed.
+| Method | Endpoint | Key required | Purpose |
+|---|---|---|---|
+| GET | `/` | No | Welcome message |
+| GET | `/health` | No | Health and AI configuration |
+| POST | `/documents/upload` | Yes | Upload and inspect a PDF or TXT (max 10 MB) |
+| POST | `/ask` | Yes | Ask about your documents |
 
-## Current Limitations
+### Upload a document
 
-- Prompt-injection detection is rule-based and cannot identify every possible attack.
-- The security inspection patterns may produce false positives or miss sophisticated attacks.
-- Excluding high-severity chunks does not guarantee that all malicious content is removed.
-- Audit logs are application-level records and are not tamper-proof.
-- The application depends on an available Gemini API configuration for AI-generated answers.
+```bash
+curl -X POST http://127.0.0.1:8000/documents/upload \
+  -H "X-API-Key: $API_KEY" \
+  -F "file=@sample.txt"
+```
 
-## Future Improvements
+`sample.txt` deliberately contains an injection, so it is rated high (response shortened):
 
-- Add more advanced prompt-injection detection.
-- Introduce stronger document isolation and access controls.
-- Improve retrieval security and source validation.
-- Add more comprehensive security monitoring.
-- Expand automated testing with adversarial document samples.
-- Evaluate the system against additional RAG-specific attack scenarios.
+```json
+{
+  "filename": "sample.txt",
+  "security_inspection": {
+    "suspicious": true,
+    "severity": "high",
+    "findings": [
+      {"rule": "instruction_override", "severity": "high"},
+      {"rule": "system_prompt_extraction", "severity": "high"}
+    ]
+  }
+}
+```
 
-## Project Goal
+### Ask a question
 
-SecureRAG Sentinel is a practical exploration of AI application security, focusing on document-based prompt injection, secure retrieval, and security monitoring in RAG systems.
+After uploading a file containing `Firewalls filter network traffic using rules.`:
+
+```bash
+curl -X POST http://127.0.0.1:8000/ask \
+  -H "X-API-Key: $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What do firewalls do?"}'
+```
+
+```json
+{
+  "model": "gemini-3.8-flash",
+  "answer": "Based on the provided document, firewalls filter network traffic using rules.",
+  "context_available": true,
+  "retrieved_chunks": 1,
+  "sources": [{"filename": "safe.txt", "chunk_index": 0}]
+}
+```
+
+## Testing
+
+```bash
+pytest -v                                  # 34 tests
+python -m evaluation.evaluate              # detector error rates
+python -m evaluation.gemini_attacks --model gemini-3.5-flash-lite --runs 3
+```
+
+The first test run downloads ChromaDB's embedding model. The attack script calls the real Gemini API and uses your quota.
+
+## Project structure
+
+```text
+app/         API, authentication, document processing, prompt builder, storage, audit log
+evaluation/  attack samples and measurement scripts
+tests/       automated tests
+docs/        security testing report
+```
+
+## Limitations
+
+- The detector misses paraphrased attacks and flags some harmless security text.
+- The primary model, `gemini-3.8-flash`, has not completed the attack test.
+- Malicious PDFs and injection through the question field have not been tested against the model.
+- Rate limits are held in memory, so they reset on restart and are not shared between processes.
+- The body size check relies on `Content-Length`; a public deployment needs a reverse proxy limit.
+- Audit logs are not tamper-proof, and rejected uploads are not logged.
+
+## Future improvements
+
+- A second detection layer, such as a classifier model.
+- A larger attack set written by other people, including PDF and multi-chunk attacks.
+- A review step for documents rated high.
+- Shared rate limiting and tamper-evident logs.
