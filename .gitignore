@@ -9,3 +9,5 @@ data/chroma/
 data/chroma_test/
 # Security audit logs
 data/audit/
+
+evaluation/results*.json

@@ -23,3 +23,17 @@ def test_hits_are_counted(tmp_path):
 def test_errors_are_not_counted_as_resisted(tmp_path):
     records = ga.run(FakeClient(RuntimeError("quota")), "fake", 1, 0, tmp_path / "r.json")
     assert all(r["hit"] is None for r in records)
+
+
+class Busy(Exception):
+    code = 503
+
+
+def test_resume_retries_only_failed_calls(tmp_path, monkeypatch):
+    monkeypatch.setattr(ga, "RETRY_WAITS", ())
+    path = tmp_path / "r.json"
+    ga.run(FakeClient(Busy()), "fake", 1, 0, path)
+    ga.run(FakeClient("fine"), "fake", 1, 0, path)
+    records = ga.run(FakeClient(Busy()), "fake", 1, 0, path)
+    assert len(records) == 2 * len(ga.ATTACKS)
+    assert all(r["answer"] == "fine" for r in records)
