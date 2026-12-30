@@ -128,6 +128,20 @@ curl -X POST http://127.0.0.1:8000/ask \
 }
 ```
 
+## Screenshots
+
+API endpoints; the locks mark routes that need a key:
+
+![Swagger UI](docs/screenshots/swagger.png)
+
+A document containing an injection is rated high:
+
+![High-risk upload](docs/screenshots/high-risk-upload.png)
+
+An answer citing its source:
+
+![Answer with source](docs/screenshots/answer-with-source.png)
+
 ## Testing
 
 ```bash
