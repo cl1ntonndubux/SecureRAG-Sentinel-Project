@@ -10,6 +10,7 @@ from google.genai import errors, types
 from pydantic import BaseModel, Field
 
 from app.audit_logger import AuditLogger
+from app.output_filter import redact
 from app.security import ask_user, upload_user, is_admin
 from app.prompting import build_prompt, trust_label
 from app.vector_store import VectorStore
@@ -154,7 +155,7 @@ def ask_question(
                 "message": "RAG response generated successfully.",
                 "model": model,
                 "question": request.question,
-                "answer": response.text,
+                "answer": redact(response.text),
                 "context_available": context_available,
                 "unverified_sources": any(trust_label(c) == "unverified" for c in retrieved_chunks),
                 "retrieved_chunks": len(retrieved_chunks),

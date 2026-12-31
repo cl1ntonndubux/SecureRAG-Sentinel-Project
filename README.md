@@ -186,3 +186,9 @@ Set `ADMIN_USERS` (names from `API_KEYS`) in `.env`. Their uploads are trusted
 and visible to all users. Other uploads stay private and are marked unverified.
 Limits: a compromised admin can still poison answers, and an answer may quote
 unverified content while warning about it.
+
+## Output filter
+Set `ALLOWED_DOMAINS=yourcompany.com` in `.env` (comma-separated).
+Links and email addresses on other domains are removed from answers.
+If unset, all detected addresses are removed.
+Limits: bare domains and disguised addresses such as `name [at] site` are missed.
