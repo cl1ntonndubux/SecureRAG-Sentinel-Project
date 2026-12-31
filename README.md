@@ -1,5 +1,7 @@
 # SecureRAG Sentinel
 
+![tests](https://github.com/cl1ntonndubux/SecureRAG-Sentinel-Project/actions/workflows/tests.yml/badge.svg)
+
 A document question-answering API (FastAPI, ChromaDB, Google Gemini) built to study and reduce **indirect prompt injection**: instructions hidden inside uploaded documents.
 
 ## Key result
