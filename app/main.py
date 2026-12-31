@@ -10,8 +10,8 @@ from google.genai import errors, types
 from pydantic import BaseModel, Field
 
 from app.audit_logger import AuditLogger
-from app.security import ask_user, upload_user
-from app.prompting import build_prompt
+from app.security import ask_user, upload_user, is_admin
+from app.prompting import build_prompt, trust_label
 from app.vector_store import VectorStore
 from app.document_processor import (
     extract_text,
@@ -144,7 +144,8 @@ def ask_question(
                     "filename": chunk["metadata"].get("filename"),
                     "document_id": chunk["metadata"].get("document_id"),
                     "chunk_index": chunk["metadata"].get("chunk_index"),
-                    "distance": chunk.get("distance")
+                    "distance": chunk.get("distance"),
+                    "trust": trust_label(chunk)
                 }
                 for chunk in retrieved_chunks
             ]
@@ -155,6 +156,7 @@ def ask_question(
                 "question": request.question,
                 "answer": response.text,
                 "context_available": context_available,
+                "unverified_sources": any(trust_label(c) == "unverified" for c in retrieved_chunks),
                 "retrieved_chunks": len(retrieved_chunks),
                 "sources": sources
             }
@@ -281,7 +283,8 @@ def upload_document(
             chunks,
             filename=filename,
             security_report=security_report,
-            owner=user
+            owner=user,
+            trusted=is_admin(user)
         )
 
     except Exception:

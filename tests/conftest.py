@@ -10,7 +10,7 @@ class FakeVectorStore:
         self.last_query = None
         self.last_n_results = None
 
-    def add_chunks(self, chunks, filename, security_report=None, owner=""):
+    def add_chunks(self, chunks, filename, security_report=None, owner="", trusted=False):
         document_id = f"test-{len(self.documents) + 1}"
 
         for index, chunk in enumerate(chunks):
@@ -19,6 +19,7 @@ class FakeVectorStore:
                 "metadata": {
     "document_id": document_id,
     "owner": owner,
+    "trusted": trusted,
     "filename": filename,
     "chunk_index": index,
     "security_severity": (
@@ -40,7 +41,7 @@ class FakeVectorStore:
         self.last_n_results = n_results
 
         return [d for d in self.documents
-                if d["metadata"]["owner"] == owner][:n_results]
+                if d["metadata"]["owner"] == owner or d["metadata"]["trusted"]][:n_results]
 
     def count(self):
         return len(self.documents)

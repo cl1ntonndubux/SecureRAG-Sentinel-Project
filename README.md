@@ -180,3 +180,9 @@ docs/        security testing report
 # SecureRAG Sentinel
 
 [▶ Watch the 2-minute demo](https://youtu.be/Z5kcO681c0E)
+
+## Trusted sources
+Set `ADMIN_USERS` (names from `API_KEYS`) in `.env`. Their uploads are trusted
+and visible to all users. Other uploads stay private and are marked unverified.
+Limits: a compromised admin can still poison answers, and an answer may quote
+unverified content while warning about it.

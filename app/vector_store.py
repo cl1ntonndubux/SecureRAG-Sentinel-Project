@@ -23,7 +23,8 @@ class VectorStore:
         chunks: list[str],
         filename: str,
         security_report: dict | None = None,
-        owner: str = ""
+        owner: str = "",
+        trusted: bool = False
     ) -> str:
         """Store document chunks with their security classification."""
 
@@ -49,6 +50,7 @@ class VectorStore:
             {
                 "document_id": document_id,
                 "owner": owner,
+                "trusted": trusted,
                 "filename": filename,
                 "chunk_index": index,
                 "security_severity": severity,
@@ -77,23 +79,21 @@ class VectorStore:
         if self.collection.count() == 0:
             return []
 
-        results = self.collection.query(
-            query_texts=[query],
-            n_results=n_results,
-            where={"$and": [
-                {"owner": owner},
-                {"security_severity": {"$ne": "high"}}
-            ]}
-        )
-
-        return [
-            {"text": text, "metadata": metadata, "distance": distance}
-            for text, metadata, distance in zip(
-                results["documents"][0],
-                results["metadatas"][0],
-                results["distances"][0]
+        found = {}
+        # Trusted documents are searched first so uploads cannot crowd them out.
+        for who in ({"trusted": True}, {"owner": owner}):
+            results = self.collection.query(
+                query_texts=[query],
+                n_results=n_results,
+                where={"$and": [who, {"security_severity": {"$ne": "high"}}]}
             )
-        ]
+            for key, text, metadata, distance in zip(
+                results["ids"][0], results["documents"][0],
+                results["metadatas"][0], results["distances"][0]
+            ):
+                found.setdefault(key, {"text": text, "metadata": metadata, "distance": distance})
+
+        return list(found.values())
 
     def count(self) -> int:
         """Return the number of stored chunks."""

@@ -59,6 +59,11 @@ def current_user(request: Request, key: str | None = Security(api_key_header)) -
     raise HTTPException(401, "Missing or invalid API key.")
 
 
+def is_admin(user: str) -> bool:
+    admins = os.getenv("ADMIN_USERS", "").split(",")
+    return user in {a.strip() for a in admins if a.strip()}
+
+
 def ask_user(user: str = Depends(current_user)) -> str:
     ask_limiter.check(user)
     return user
