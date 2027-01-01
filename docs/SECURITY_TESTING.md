@@ -61,3 +61,16 @@ Each set has 20 attacks and 20 harmless sentences.
 - Direct injection through the question field was not tested.
 - Hits were detected by marker words and set phrases, so a subtler manipulation, such as a biased summary, would not be counted.
 - Rate limits are held in memory and are not shared between server processes.
+
+## Dependency advisories
+
+Checked with `pip-audit` on 2027-01-01. No fixed version was listed for these.
+
+- **chromadb 1.5.9** (PYSEC-2026-311, 3813, 3814, 3815): code execution and
+  authorisation flaws in the ChromaDB server. This app uses the embedded
+  `PersistentClient` and starts no ChromaDB server, so that API is not exposed.
+  Do not add a ChromaDB server without reviewing these first.
+- **orjson 3.13.0** (PYSEC-2026-4403 to 4406), installed indirectly: memory
+  safety and key collision bugs. Whether this app can reach them has not been tested.
+
+Recheck with `pip-audit -r requirements.txt` and upgrade when fixes are released.
