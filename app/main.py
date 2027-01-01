@@ -1,4 +1,5 @@
 
+import html
 import logging
 import os
 
@@ -139,6 +140,29 @@ def ask_question(
                     detail="The AI service returned an empty response."
                 )
 
+            answer = redact(response.text)
+            filtered = answer != html.unescape(response.text)
+
+            # Who asked and what was used, never the question or answer text.
+            audit_logger.log_event(
+                event="question_answered",
+                document_id="-",
+                filename="-",
+                severity="medium" if filtered else "low",
+                details={
+                    "user": user,
+                    "model": model,
+                    "retrieved_documents": sorted({
+                        chunk["metadata"].get("document_id")
+                        for chunk in retrieved_chunks
+                    }),
+                    "unverified_sources": any(
+                        trust_label(c) == "unverified" for c in retrieved_chunks
+                    ),
+                    "output_filtered": filtered
+                }
+            )
+
             # Step 5: Return the answer and source information.
             sources = [
                 {
@@ -155,7 +179,7 @@ def ask_question(
                 "message": "RAG response generated successfully.",
                 "model": model,
                 "question": request.question,
-                "answer": redact(response.text),
+                "answer": answer,
                 "context_available": context_available,
                 "unverified_sources": any(trust_label(c) == "unverified" for c in retrieved_chunks),
                 "retrieved_chunks": len(retrieved_chunks),

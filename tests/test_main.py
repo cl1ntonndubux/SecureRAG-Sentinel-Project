@@ -400,3 +400,22 @@ def test_medium_severity_document_sends_warning_to_gemini(
     assert response.json()["sources"][0]["filename"] == (
         "medium_risk.txt"
     )
+
+
+def test_question_is_logged_without_its_text(monkeypatch, isolate_vector_store):
+    fake = FakeGeminiClient()
+    fake.models.generate_content = lambda **kwargs: SimpleNamespace(
+        text="Private answer, see //evil.example/x"
+    )
+    monkeypatch.setattr(main, "client", fake)
+    monkeypatch.setenv("ALLOWED_DOMAINS", "company.example")
+
+    response = client.post("/ask", json={"question": "my secret question"})
+
+    assert response.status_code == 200
+    log = isolate_vector_store.audit_log_file.read_text()
+    assert '"event": "question_answered"' in log
+    assert '"user": "alice"' in log
+    assert '"output_filtered": true' in log
+    for private in ("my secret question", "Private answer", "evil.example"):
+        assert private not in log
